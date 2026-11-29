@@ -3,7 +3,7 @@
 Патчи и CI-сборка Wine для запуска Windows-игр с античитом **Impact / MRAC** (драйвер `impactdrv*.sys`) на Linux.
 Патчи добавляют в Wine недостающие функции ядра Windows (`ntoskrnl.exe`) и один запрос в `ntdll`; саму игру и античит они не изменяют.
 
-Проверено на **Аллоды Онлайн** (VK Play GameCenter).
+Проверено на **Аллоды Онлайн** (VK Play GameCenter) — профиль игры лежит в [`games/allods`](games/allods).
 Решение не привязано к одной игре: любая игра с этим античитом упирается в те же функции ядра, но другие игры пока не проверялись.
 
 Основа: [Neoplayer/allods-macos](https://github.com/Neoplayer/allods-macos) (патчи для macOS/CrossOver, платформонезависимая часть перенесена на Linux).
