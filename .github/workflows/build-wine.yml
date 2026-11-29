@@ -120,7 +120,7 @@ jobs:
             - **Source**: ${{ inputs.source }}
             - **Patches**: ${{ inputs.patches }}
           files: report/ntoskrnl.exe
-          prerelease: true
+          prerelease: false
           make_latest: false
 
       - name: Create Release and upload Wine
@@ -136,5 +136,5 @@ jobs:
             - **Source**: ${{ inputs.source }}
             - **Patches**: ${{ inputs.patches }}
           files: report/wine-impact-${{ steps.fetch.outputs.label }}.tar.xz
-          prerelease: true
+          prerelease: false
           make_latest: false
