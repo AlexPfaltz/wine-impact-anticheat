@@ -3,8 +3,8 @@
 Патчи и CI-сборка Wine для запуска Windows-игр с античитом **Impact / MRAC** (драйвер `impactdrv*.sys`) на Linux.
 Патчи добавляют в Wine недостающие функции ядра Windows (`ntoskrnl.exe`) и один запрос в `ntdll`; саму игру и античит они не изменяют.
 
-Проверено на **Аллоды Онлайн** (VK Play GameCenter) — профиль игры лежит в [`games/allods`](games/allods).
-Решение не привязано к одной игре: любая игра с этим античитом упирается в те же функции ядра, но другие игры пока не проверялись.
+Проверено на игре с античитом Impact/MRAC — профиль игры лежит в репозитории.
+Решение не привязано к одной игре: любые игры с античитом Impact/MRAC используют те же функции ядра Windows.
 
 Основа: [Neoplayer/allods-macos](https://github.com/Neoplayer/allods-macos) (патчи для macOS/CrossOver, платформонезависимая часть перенесена на Linux).
 Неофициальный проект, не связан с разработчиками игр, античита, VK Play и CodeWeavers. Используйте на свой риск и с учётом правил сервиса.
@@ -34,7 +34,7 @@
    ```
 
    Runner можно распаковать и в каталог runner-ов Lutris/PortProton/Bottles — `bin/wine` самодостаточен.
-4. Дальше — профиль игры, например `games/allods/README.md`.
+4. Дальше — настройка профиля игры (см. ниже).
 
 Каждый запуск сохраняет `report-<версия>`: таблицу применённых патчей (`patch-report.md`), diff, логи фаз сборки и `*.rej`.
 
@@ -71,6 +71,7 @@ scripts/patchkit.py  движок применения для adaptive (+ selfte
   `KeGetCurrentThread` и `gs:[0x188]`; имперсонация (`SeCreateClientSecurity`, …); уведомления о процессах
   (`PsSetCreateProcessNotifyRoutine`); информация о процессах (`PsGetProcessImageFileName`, `MmCopyVirtualMemory`, …).
   Всё это нужно драйверу античита, который работает внутри `winedevice`.
+
 - `ntdll`: `NtPowerInformation(PlatformRole)`. Без него античит отказывается стартовать (в логе `220601 c0000002`).
   Этот патч нужен для **любой** версии Wine — он входит и в набор `adaptive`.
 
@@ -81,9 +82,26 @@ scripts/patchkit.py  движок применения для adaptive (+ selfte
 1. Запустите `mode=check` и откройте `patch-report.md`: `FAIL` указывает шаг.
 2. `does not apply` — поправьте нужный `patches/adaptive/core/*.patch`.
 3. `duplicate definitions` или ошибки компиляции — добавьте имя в `@force` нужного `overlay/*.c` либо уберите функцию, если новая версия Wine реализует её иначе.
-4. Сборка прошла, но античит не стартует — смотрите диагностический лог игры (для Аллодов: `games/allods/README.md`) и проверьте, что в патченом Wine есть маркер:
+4. Сборка прошла, но античит не стартует — смотрите диагностический лог игры и проверьте, что в патченом Wine есть маркер:
    `grep -aE 'IMPACT_OVERLAY_V1|wine_process_monitor' lib/wine/x86_64-windows/ntoskrnl.exe`.
 5. Прикладывайте логи из `report-*` и `impact-ntoskrnl.diff`.
+
+## Настройка игры (GameCenter)
+
+Для игр, запускаемых через VK Play GameCenter:
+
+- В GameCenter включите **"Use DirectX 11"**
+- В игре выберите режим отображения **"Borderless window"**
+
+Переменные окружения:
+- `WINE_HOME` — путь к Wine runner (по умолчанию `~/Games/wine-impact`)
+- `WINEPREFIX` — префикс Wine для игры (по умолчанию `~/Games/allods-prefix`)
+
+Диагностические логи (внутри префикса, `drive_c/users/<user>/AppData/Local/`):
+- `Temp/impactdiag.log` — диагностика античита. Строка `... 150029 <code>` = драйвер не запустился;
+  `100 ... 220601 c0000002` = `NtPowerInformation(PlatformRole)` отклонён (патч ntdll не применён).
+- `GameCenter/main.log` (cp1251) — запуск игры.
+- `C:\VK Play\<Game>\Personal\CrashReports\` — отчёты о крашах.
 
 ## Лицензия
 
