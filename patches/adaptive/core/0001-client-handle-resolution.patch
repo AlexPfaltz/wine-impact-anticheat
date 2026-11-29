@@ -1,0 +1,112 @@
+ntoskrnl: resolve handles that belong to the IRP issuer process.
+
+Drivers get user-mode handles from the process that issued the IRP, while wine
+runs the dispatch code in the device manager process. (hunks 1-5 of the
+original ntoskrnl-impactdrv.patch)
+
+diff --git a/dlls/ntoskrnl.exe/ntoskrnl.c b/dlls/ntoskrnl.exe/ntoskrnl.c
+--- a/dlls/ntoskrnl.exe/ntoskrnl.c
++++ b/dlls/ntoskrnl.exe/ntoskrnl.c
+@@ -271,8 +271,29 @@ static const POBJECT_TYPE *known_types[] =
+ 
+ DECLARE_CRITICAL_SECTION(handle_map_cs);
+ 
++/* Drivers handle user-mode handles which belong to the process that issued the
++ * IRP, while wine runs the dispatch code in the device manager process. */
++static HANDLE duplicate_client_handle( HANDLE handle )
++{
++    THREAD_BASIC_INFORMATION info;
++    HANDLE thread, process, ret = NULL;
++
++    if (!(thread = OpenThread( THREAD_QUERY_INFORMATION, FALSE, client_tid )))
++        return NULL;
++
++    if (!NtQueryInformationThread( thread, ThreadBasicInformation, &info, sizeof(info), NULL ) &&
++        (process = OpenProcess( PROCESS_DUP_HANDLE, FALSE, HandleToUlong( info.ClientId.UniqueProcess ) )))
++    {
++        DuplicateHandle( process, handle, GetCurrentProcess(), &ret, 0, FALSE, DUPLICATE_SAME_ACCESS );
++        NtClose( process );
++    }
++    NtClose( thread );
++    return ret;
++}
++
+ NTSTATUS kernel_object_from_handle( HANDLE handle, POBJECT_TYPE type, void **ret )
+ {
++    HANDLE client_handle = NULL;
+     void *obj;
+     NTSTATUS status;
+ 
+@@ -286,12 +307,25 @@ NTSTATUS kernel_object_from_handle( HANDLE handle, POBJECT_TYPE type, void **ret
+         obj = wine_server_get_ptr( reply->user_ptr );
+     }
+     SERVER_END_REQ;
+-    if (status)
++
++    if (status && GetCurrentThreadId() == request_thread && client_tid &&
++        (client_handle = duplicate_client_handle( handle )))
+     {
+-        LeaveCriticalSection( &handle_map_cs );
+-        return status;
++        TRACE( "resolving handle %p in client process tid %lu\n", handle, client_tid );
++        handle = client_handle;
++
++        SERVER_START_REQ( get_kernel_object_ptr )
++        {
++            req->manager = wine_server_obj_handle( get_device_manager() );
++            req->handle  = wine_server_obj_handle( handle );
++            status = wine_server_call( req );
++            obj = wine_server_get_ptr( reply->user_ptr );
++        }
++        SERVER_END_REQ;
+     }
+ 
++    if (status) goto done;
++
+     if (!obj)
+     {
+         char buf[256];
+@@ -299,11 +333,8 @@ NTSTATUS kernel_object_from_handle( HANDLE handle, POBJECT_TYPE type, void **ret
+         ULONG size;
+ 
+         status = NtQueryObject( handle, ObjectTypeInformation, buf, sizeof(buf), &size );
+-        if (status)
+-        {
+-            LeaveCriticalSection( &handle_map_cs );
+-            return status;
+-        }
++        if (status) goto done;
++
+         if (!type)
+         {
+             size_t i;
+@@ -317,15 +348,15 @@ NTSTATUS kernel_object_from_handle( HANDLE handle, POBJECT_TYPE type, void **ret
+             if (i == ARRAY_SIZE(known_types))
+             {
+                 FIXME("Unsupported type %s\n", debugstr_us(&type_info->TypeName));
+-                LeaveCriticalSection( &handle_map_cs );
+-                return STATUS_INVALID_HANDLE;
++                status = STATUS_INVALID_HANDLE;
++                goto done;
+             }
+         }
+         else if (RtlCompareUnicodeStrings( type->name, lstrlenW(type->name), type_info->TypeName.Buffer,
+                                            type_info->TypeName.Length / sizeof(WCHAR), FALSE) )
+         {
+-            LeaveCriticalSection( &handle_map_cs );
+-            return STATUS_OBJECT_TYPE_MISMATCH;
++            status = STATUS_OBJECT_TYPE_MISMATCH;
++            goto done;
+         }
+ 
+         if (type->constructor)
+@@ -339,7 +370,9 @@ NTSTATUS kernel_object_from_handle( HANDLE handle, POBJECT_TYPE type, void **ret
+     }
+     else if (type && ObGetObjectType( obj ) != type) status = STATUS_OBJECT_TYPE_MISMATCH;
+ 
++done:
+     LeaveCriticalSection( &handle_map_cs );
++    if (client_handle) NtClose( client_handle );
+     if (!status) *ret = obj;
+     return status;
+ }

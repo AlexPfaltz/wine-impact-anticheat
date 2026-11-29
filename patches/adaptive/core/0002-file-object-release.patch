@@ -1,0 +1,53 @@
+ntoskrnl: release hook for file objects, marker for process image file objects.
+(hunks 6-7 of the original ntoskrnl-impactdrv.patch)
+
+diff --git a/dlls/ntoskrnl.exe/ntoskrnl.c b/dlls/ntoskrnl.exe/ntoskrnl.c
+--- a/dlls/ntoskrnl.exe/ntoskrnl.c
++++ b/dlls/ntoskrnl.exe/ntoskrnl.c
+@@ -403,14 +403,19 @@ NTSTATUS WINAPI ObOpenObjectByPointer( void *obj, ULONG attr, ACCESS_STATE *acce
+ 
+ 
+ static void *create_file_object( HANDLE handle );
++static void release_file_object( void *obj );
+ 
+ static const WCHAR file_type_name[] = {'F','i','l','e',0};
+ 
+ static struct _OBJECT_TYPE file_type = {
+     file_type_name,
+-    create_file_object
++    create_file_object,
++    release_file_object
+ };
+ 
++/* marks file objects created for process images, which have no server object */
++static const char image_file_marker;
++
+ POBJECT_TYPE IoFileObjectType = &file_type;
+ 
+ static void *create_file_object( HANDLE handle )
+@@ -422,6 +427,25 @@ static void *create_file_object( HANDLE handle )
+     return file;
+ }
+ 
++static void release_file_object( void *obj )
++{
++    FILE_OBJECT *file = obj;
++
++    if (file->FsContext2 == &image_file_marker)
++    {
++        free_kernel_object( file );
++        return;
++    }
++
++    SERVER_START_REQ( release_kernel_object )
++    {
++        req->manager  = wine_server_obj_handle( get_device_manager() );
++        req->user_ptr = wine_server_client_ptr( obj );
++        if (wine_server_call( req )) FIXME( "failed to release %p\n", obj );
++    }
++    SERVER_END_REQ;
++}
++
+ DECLARE_CRITICAL_SECTION(irp_completion_cs);
+ 
+ static void free_dispatch_irp( struct irp_data *irp_data )

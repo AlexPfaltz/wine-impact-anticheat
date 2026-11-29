@@ -1,0 +1,92 @@
+ntoskrnl: expose the current KTHREAD at gs:[0x188] (KPCR.Prcb.CurrentThread),
+keep it updated on every dispatch / thread attach, harden KeGetCurrentThread.
+(hunks 8-10, 12, 26-27 of the original ntoskrnl-impactdrv.patch)
+
+diff --git a/dlls/ntoskrnl.exe/ntoskrnl.c b/dlls/ntoskrnl.exe/ntoskrnl.c
+--- a/dlls/ntoskrnl.exe/ntoskrnl.c
++++ b/dlls/ntoskrnl.exe/ntoskrnl.c
+@@ -919,6 +919,15 @@ static void unload_driver( struct wine_rb_entry *entry, void *context )
+ 
+ PEPROCESS PsInitialSystemProcess = NULL;
+ 
++/* x86_64 drivers read the current thread inline from KPCR.Prcb.CurrentThread
++ * (gs:[0x188]); in user mode that offset is this TEB field */
++static void update_current_kthread(void)
++{
++#ifdef __x86_64__
++    NtCurrentTeb()->ReservedForDebuggerInstrumentation[15] = KeGetCurrentThread();
++#endif
++}
++
+ /***********************************************************************
+  *           wine_ntoskrnl_main_loop   (Not a Windows API)
+  */
+@@ -934,6 +943,7 @@ NTSTATUS CDECL wine_ntoskrnl_main_loop( HANDLE stop_event )
+     PsInitialSystemProcess = IoGetCurrentProcess();
+     request_thread = GetCurrentThreadId();
+ 
++    update_current_kthread();
+     pnp_manager_start();
+ 
+     handles[0] = stop_event;
+@@ -1025,6 +1035,7 @@ NTSTATUS CDECL wine_ntoskrnl_main_loop( HANDLE stop_event )
+         {
+         case STATUS_SUCCESS:
+             assert( context.params.type != IRP_CALL_NONE && context.params.type < ARRAY_SIZE(dispatch_funcs) );
++            update_current_kthread();
+             status = dispatch_funcs[context.params.type]( &context );
+             if (!context.in_buff) context.in_size = 4096;
+             break;
+@@ -2565,16 +2576,31 @@ PRKTHREAD WINAPI KeGetCurrentThread(void)
+ {
+     struct _KTHREAD *thread = NtCurrentTeb()->Instrumentation[1];
+ 
++    TRACE( "tid %lx, request thread %lx, client tid %lx\n",
++           GetCurrentThreadId(), request_thread, client_tid );
++
+     if (!thread)
+     {
+         HANDLE handle = GetCurrentThread();
++        NTSTATUS status;
+ 
+         /* FIXME: we shouldn't need it, GetCurrentThread() should be client thread already */
+-        if (GetCurrentThreadId() == request_thread)
+-            handle = OpenThread( MAXIMUM_ALLOWED, FALSE, client_tid );
++        if (GetCurrentThreadId() == request_thread && client_tid)
++        {
++            if (!(handle = OpenThread( THREAD_QUERY_INFORMATION, FALSE, client_tid )))
++            {
++                WARN( "failed to open client thread %lu, error %lu\n", client_tid, GetLastError() );
++                return NULL;
++            }
++        }
+ 
+-        kernel_object_from_handle( handle, PsThreadType, (void**)&thread );
++        status = kernel_object_from_handle( handle, PsThreadType, (void **)&thread );
+         if (handle != GetCurrentThread()) NtClose( handle );
++        if (status)
++        {
++            WARN( "failed to resolve current thread, status %#lx\n", status );
++            return NULL;
++        }
+ 
+         NtCurrentTeb()->Instrumentation[1] = thread;
+     }
+@@ -4689,7 +4715,6 @@ BOOL WINAPI DllMain( HINSTANCE inst, DWORD reason, LPVOID reserved )
+     switch(reason)
+     {
+     case DLL_PROCESS_ATTACH:
+-        DisableThreadLibraryCalls( inst );
+ #if defined(__i386__) || defined(__x86_64__)
+         handler = RtlAddVectoredExceptionHandler( TRUE, vectored_handler );
+ #endif
+@@ -4699,6 +4724,9 @@ BOOL WINAPI DllMain( HINSTANCE inst, DWORD reason, LPVOID reserved )
+         dpc_call_tls_index = TlsAlloc();
+         LdrRegisterDllNotification( 0, ldr_notify_callback, NULL, &ldr_notify_cookie );
+         break;
++    case DLL_THREAD_ATTACH:
++        update_current_kthread();
++        break;
+     case DLL_PROCESS_DETACH:
+         LdrUnregisterDllNotification( ldr_notify_cookie );
+ 

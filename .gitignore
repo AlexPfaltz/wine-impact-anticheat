@@ -1,0 +1,12 @@
+# Артефакты сборки
+*.exe
+*.so
+*.dll
+*.tar.xz
+*.deb
+*.rpm
+*.log
+__pycache__/
+report/
+*.rej
+*.orig

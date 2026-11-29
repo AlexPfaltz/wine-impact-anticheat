@@ -1,0 +1,107 @@
+name: Build patched Wine (Impact/MRAC anti-cheat)
+
+on:
+  push:
+    paths: ['scripts/**', 'patches/**', '.github/workflows/**']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: 'Wine: version (11.0, 11.19) | tarball URL | repo@tag (e.g. https://github.com/GloriousEggroll/proton-ge-custom@GE-Proton11-14)'
+        default: '11.0'
+      mode:
+        description: 'check = only apply patches | ntoskrnl = only ntoskrnl.exe | wine = whole Wine runner (40-90 min)'
+        type: choice
+        options: [wine, ntoskrnl, check]
+        default: wine
+      patches:
+        description: 'patch set: auto (11.0 for Wine 11.0, adaptive otherwise) | 11.0 | adaptive'
+        type: choice
+        options: [auto, '11.0', adaptive]
+        default: auto
+
+jobs:
+  selftest:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/patchkit.py selftest
+
+  build:
+    needs: selftest
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch Wine sources
+        id: fetch
+        run: scripts/fetch-wine.sh "${{ inputs.source }}" > /dev/null
+
+      - name: Apply patches
+        run: scripts/apply-patches.sh "${{ steps.fetch.outputs.tree }}" "${{ inputs.patches }}" "$PWD/report"
+
+      - name: Install build dependencies
+        if: env.MODE != 'check'
+        run: |
+          sudo apt-get update
+          PKGS="build-essential flex bison autoconf mingw-w64 gcc-mingw-w64 pkg-config xz-utils ccache"
+          if [ "$MODE" = wine ]; then
+            PKGS="$PKGS libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxfixes-dev libxrender-dev
+              libxinerama-dev libxcomposite-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev wayland-protocols
+              libfreetype-dev libfontconfig-dev libgnutls28-dev libpulse-dev libasound2-dev libvulkan-dev
+              libgl-dev libglu1-mesa-dev libosmesa6-dev libudev-dev libusb-1.0-0-dev libsdl2-dev libdbus-1-dev
+              libunwind-dev libcups2-dev libgstreamer-plugins-base1.0-dev"
+          fi
+          sudo apt-get install -y --no-install-recommends $PKGS
+
+      - name: ccache
+        if: env.MODE == 'wine'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ steps.fetch.outputs.label }}-${{ github.run_id }}
+          restore-keys: ccache-${{ steps.fetch.outputs.label }}-
+
+      - name: Build (${{ inputs.mode }})
+        if: env.MODE != 'check'
+        run: |
+          export PATH="/usr/lib/ccache:$PATH"
+          scripts/build.sh "${{ steps.fetch.outputs.tree }}" "$PWD/report" "$MODE" "${{ steps.fetch.outputs.label }}"
+
+      - name: Upload ntoskrnl.exe
+        if: env.MODE == 'ntoskrnl'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ntoskrnl-${{ steps.fetch.outputs.label }}
+          path: report/ntoskrnl.exe
+          retention-days: 30
+
+      - name: Upload Wine
+        if: env.MODE == 'wine'
+        uses: actions/upload-artifact@v4
+        with:
+          name: wine-impact-${{ steps.fetch.outputs.label }}
+          path: report/wine-impact-${{ steps.fetch.outputs.label }}.tar.xz
+          compression-level: 0
+          retention-days: 30
+
+      - name: Collect rejects
+        if: always()
+        run: |
+          T="${{ steps.fetch.outputs.tree }}"
+          [ -n "$T" ] && find "$T/dlls" -name '*.rej' -exec cp {} report/ \; 2>/dev/null || true
+      - name: Upload report and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-${{ steps.fetch.outputs.label || 'failed-before-fetch' }}
+          path: |
+            report/
+            !report/ntoskrnl.exe
+            !report/*.tar.xz
+          if-no-files-found: ignore
+          retention-days: 14
