@@ -19,6 +19,9 @@ on:
         type: choice
         options: [auto, '11.0', adaptive]
         default: auto
+      tag_name:
+        description: 'Release tag (leave empty to auto-generate)'
+        default: ''
 
 jobs:
   selftest:
@@ -72,28 +75,12 @@ jobs:
           export PATH="/usr/lib/ccache:$PATH"
           scripts/build.sh "${{ steps.fetch.outputs.tree }}" "$PWD/report" "$MODE" "${{ steps.fetch.outputs.label }}"
 
-      - name: Upload ntoskrnl.exe
-        if: env.MODE == 'ntoskrnl'
-        uses: actions/upload-artifact@v4
-        with:
-          name: ntoskrnl-${{ steps.fetch.outputs.label }}
-          path: report/ntoskrnl.exe
-          retention-days: 30
-
-      - name: Upload Wine
-        if: env.MODE == 'wine'
-        uses: actions/upload-artifact@v4
-        with:
-          name: wine-impact-${{ steps.fetch.outputs.label }}
-          path: report/wine-impact-${{ steps.fetch.outputs.label }}.tar.xz
-          compression-level: 0
-          retention-days: 30
-
       - name: Collect rejects
         if: always()
         run: |
           T="${{ steps.fetch.outputs.tree }}"
           [ -n "$T" ] && find "$T/dlls" -name '*.rej' -exec cp {} report/ \; 2>/dev/null || true
+
       - name: Upload report and logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -105,3 +92,45 @@ jobs:
             !report/*.tar.xz
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Set release tag
+        id: tag
+        run: |
+          if [ -n "${{ inputs.tag_name }}" ]; then
+            TAG="${{ inputs.tag_name }}"
+          else
+            TAG="release-${{ steps.fetch.outputs.label }}-$(date +%Y%m%d-%H%M%S)"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Create Release and upload ntoskrnl.exe
+        if: env.MODE == 'ntoskrnl'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: "Wine Impact ntoskrnl — ${{ steps.fetch.outputs.label }}"
+          body: |
+            Patched Wine Impact ntoskrnl.exe build
+            - **Wine version**: ${{ steps.fetch.outputs.label }}
+            - **Build ID**: ${{ github.run_id }}
+            - **Source**: ${{ inputs.source }}
+            - **Patches**: ${{ inputs.patches }}
+          files: report/ntoskrnl.exe
+          prerelease: true
+          make_latest: false
+
+      - name: Create Release and upload Wine
+        if: env.MODE == 'wine'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: "Wine Impact ${{ steps.fetch.outputs.label }}"
+          body: |
+            Patched Wine runner with Wine Impact / MRAC anti-cheat support
+            - **Wine version**: ${{ steps.fetch.outputs.label }}
+            - **Build ID**: ${{ github.run_id }}
+            - **Source**: ${{ inputs.source }}
+            - **Patches**: ${{ inputs.patches }}
+          files: report/wine-impact-${{ steps.fetch.outputs.label }}.tar.xz
+          prerelease: true
+          make_latest: false
