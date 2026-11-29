@@ -26,6 +26,8 @@ on:
 jobs:
   selftest:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/patchkit.py selftest
@@ -35,6 +37,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 300
+    permissions:
+      contents: write
     env:
       MODE: ${{ inputs.mode }}
     steps:
