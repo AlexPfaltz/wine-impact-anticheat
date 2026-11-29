@@ -3,7 +3,6 @@
 Патчи и CI-сборка Wine для запуска Windows-игр с античитом **Impact / MRAC** (драйвер `impactdrv*.sys`) на Linux.
 Патчи добавляют в Wine недостающие функции ядра Windows (`ntoskrnl.exe`) и один запрос в `ntdll`; саму игру и античит они не изменяют.
 
-Проверено на игре с античитом Impact/MRAC. 
 Решение не привязано к одной игре: любые игры с античитом Impact/MRAC используют те же функции ядра Windows.
 
 Основа: [Neoplayer/allods-macos](https://github.com/Neoplayer/allods-macos) (патчи для macOS/CrossOver, платформонезависимая часть перенесена на Linux).
@@ -16,10 +15,28 @@
 | **11.0** | `patches/11.0` (точные патчи) | проверено: полный Wine собирается, игра запускается |
 | другие версии, форки (11.x, wine_lg, Proton) | `patches/adaptive` (автоматическая адаптация) | **экспериментально**: патчи применяются и собираются, запуск игры на новых версиях не подтверждён |
 
-## Быстрый старт (GitHub Actions)
+## Установка
 
-1. Форкните/загрузите репозиторий на GitHub.
-2. **Actions → Build patched Wine → Run workflow**:
+### Готовый Wine (рекомендуется)
+
+Скачайте готовый патченый Wine из [Releases](https://github.com/AlexPfaltz/wine-impact-anticheat/releases), распакуйте:
+
+```bash
+tar -xJf wine-impact-wine-11.0.tar.xz -C ~/Games/wine-impact
+```
+
+Runner самодостаточен — `bin/wine` работает из любой папки. Можно распаковать в Lutris/PortProton/Bottles.
+
+Переменные окружения (опционально):
+- `WINE_HOME` — путь к Wine runner (по умолчанию `~/Games/wine-impact`)
+- `WINEPREFIX` — префикс Wine для игры (по умолчанию `~/Games/wine-impact`)
+
+### Сборка из исходников
+
+Для тех, кто хочет собрать сам:
+
+1. **Форкните** репозиторий на GitHub.
+2. **GitHub Actions → Build patched Wine → Run workflow**:
 
    | поле | значение |
    |---|---|
@@ -27,14 +44,7 @@
    | `mode` | `wine` — весь Wine как готовый runner (40–90 мин); `ntoskrnl` — только `ntoskrnl.exe`; `check` — только проверить патчи |
    | `patches` | `auto` (по умолчанию: `11.0` для Wine 11.0, иначе `adaptive`), либо набор явно |
 
-3. Скачайте artifact `wine-impact-<версия>` и распакуйте:
-
-   ```bash
-   scripts/install-wine.sh ~/Downloads/wine-impact-wine-11.0.tar.xz     # -> ~/Games/wine-impact (WINE_HOME)
-   ```
-
-   Runner можно распаковать и в каталог runner-ов Lutris/PortProton/Bottles — `bin/wine` самодостаточен.
-4. Дальше — настройка профиля игры (см. ниже).
+3. Скачайте artifact `wine-impact-<версия>` и распакуйте.
 
 Каждый запуск сохраняет `report-<версия>`: таблицу применённых патчей (`patch-report.md`), diff, логи фаз сборки и `*.rej`.
 
@@ -76,32 +86,6 @@ scripts/patchkit.py  движок применения для adaptive (+ selfte
   Этот патч нужен для **любой** версии Wine — он входит и в набор `adaptive`.
 
 Директивы `patches/adaptive/series` описаны в шапке `scripts/patchkit.py`. Тесты движка: `python3 scripts/patchkit.py selftest`.
-
-## Новая версия Wine не собирается или игра не стартует
-
-1. Запустите `mode=check` и откройте `patch-report.md`: `FAIL` указывает шаг.
-2. `does not apply` — поправьте нужный `patches/adaptive/core/*.patch`.
-3. `duplicate definitions` или ошибки компиляции — добавьте имя в `@force` нужного `overlay/*.c` либо уберите функцию, если новая версия Wine реализует её иначе.
-4. Сборка прошла, но античит не стартует — смотрите диагностический лог игры и проверьте, что в патченом Wine есть маркер:
-   `grep -aE 'IMPACT_OVERLAY_V1|wine_process_monitor' lib/wine/x86_64-windows/ntoskrnl.exe`.
-5. Прикладывайте логи из `report-*` и `impact-ntoskrnl.diff`.
-
-## Настройка игры (GameCenter)
-
-Для игр, запускаемых через VK Play GameCenter:
-
-- В GameCenter включите **"Use DirectX 11"**
-- В игре выберите режим отображения **"Borderless window"**
-
-Переменные окружения:
-- `WINE_HOME` — путь к Wine runner (по умолчанию `~/Games/wine-impact`)
-- `WINEPREFIX` — префикс Wine для игры (по умолчанию `~/Games/allods-prefix`)
-
-Диагностические логи (внутри префикса, `drive_c/users/<user>/AppData/Local/`):
-- `Temp/impactdiag.log` — диагностика античита. Строка `... 150029 <code>` = драйвер не запустился;
-  `100 ... 220601 c0000002` = `NtPowerInformation(PlatformRole)` отклонён (патч ntdll не применён).
-- `GameCenter/main.log` (cp1251) — запуск игры.
-- `C:\VK Play\<Game>\Personal\CrashReports\` — отчёты о крашах.
 
 ## Лицензия
 
