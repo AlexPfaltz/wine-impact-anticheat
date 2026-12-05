@@ -23,6 +23,12 @@ on:
         description: 'Release tag (leave empty to auto-generate)'
         default: ''
 
+# GITHUB_TOKEN needs write access to create the release/tag and upload assets.
+# Without this block repos with read-only default token permissions fail with
+# "Resource not accessible by integration" after a successful build.
+permissions:
+  contents: write
+
 jobs:
   selftest:
     runs-on: ubuntu-24.04
@@ -90,7 +96,28 @@ jobs:
             report/
             !report/ntoskrnl.exe
             !report/*.tar.xz
+            !report/root/**
           if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Check build output
+        id: out
+        if: env.MODE != 'check'
+        run: |
+          if [ "$MODE" = wine ]; then F="report/wine-impact-${{ steps.fetch.outputs.label }}.tar.xz"; else F="report/ntoskrnl.exe"; fi
+          [ -s "$F" ] || { echo "::error::build output $F is missing or empty"; ls -la report | head -50; exit 1; }
+          echo "file=$F" >> "$GITHUB_OUTPUT"
+          echo "size=$(stat -c%s "$F")" >> "$GITHUB_OUTPUT"
+          ls -lh "$F"
+          df -h . | tail -1
+
+      - name: Upload build as workflow artifact (fallback, always available)
+        if: env.MODE != 'check' && steps.out.outputs.file != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ steps.fetch.outputs.label }}
+          path: ${{ steps.out.outputs.file }}
+          compression-level: 0
           retention-days: 14
 
       - name: Set release tag
@@ -116,6 +143,7 @@ jobs:
             - **Source**: ${{ inputs.source }}
             - **Patches**: ${{ inputs.patches }}
           files: report/ntoskrnl.exe
+          fail_on_unmatched_files: true
           prerelease: true
           make_latest: false
 
@@ -132,5 +160,6 @@ jobs:
             - **Source**: ${{ inputs.source }}
             - **Patches**: ${{ inputs.patches }}
           files: report/wine-impact-${{ steps.fetch.outputs.label }}.tar.xz
+          fail_on_unmatched_files: true
           prerelease: true
           make_latest: false
