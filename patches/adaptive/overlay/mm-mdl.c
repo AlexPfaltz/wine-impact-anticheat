@@ -1,7 +1,7 @@
 /* @overlay mm-mdl
  * MDL emulation: PFN array, lock/unlock/map/unmap, KeStallExecutionProcessor.
  * Forced = always ours (older bases had stubs, newer ones only half-implement them).
- * @force: MmBuildMdlForNonPagedPool MmProbeAndLockPages MmUnlockPages
+ * @force: MmBuildMdlForNonPagedPool MmProbeAndLockPages MmUnlockPages MmUnmapLockedPages
  * @spec: stdcall KeStallExecutionProcessor(long)
  */
 

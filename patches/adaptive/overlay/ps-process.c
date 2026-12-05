@@ -1,7 +1,7 @@
 /* @overlay ps-process
  * Process info/time/image, PsReferenceProcessFilePointer, MmCopyVirtualMemory, process-create notifications.
  * Needs: core/0002 (image_file_marker) and EPROCESS.image_name (series: member).
- * @force: PsGetProcessSectionBaseAddress
+ * @force: PsGetProcessImageFileName PsGetProcessCreateTimeQuadPart PsGetProcessSectionBaseAddress
  * @spec: stdcall PsGetProcessImageFileName(ptr)
  * @spec: stdcall PsGetProcessCreateTimeQuadPart(ptr)
  */
