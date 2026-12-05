@@ -52,7 +52,7 @@ static WCHAR *impact_get_process_image_path( PEPROCESS process )
 /*********************************************************************
  *           PsGetProcessImageFileName  (NTOSKRNL.@)
  */
-UCHAR * WINAPI PsGetProcessImageFileName( PEPROCESS process )
+const char * WINAPI PsGetProcessImageFileName( PEPROCESS process )
 {
     TRACE( "%p\n", process );
 
@@ -60,14 +60,14 @@ UCHAR * WINAPI PsGetProcessImageFileName( PEPROCESS process )
     {
         WCHAR *path, *name;
 
-        if (!(path = impact_get_process_image_path( process ))) return (UCHAR *)process->image_name;
+        if (!(path = impact_get_process_image_path( process ))) return (const char *)process->image_name;
         name = wcsrchr( path, '\\' ) ? wcsrchr( path, '\\' ) + 1 : path;
         /* the kernel keeps only the first 15 characters */
         WideCharToMultiByte( CP_ACP, 0, name, -1, process->image_name, sizeof(process->image_name), NULL, NULL );
         process->image_name[sizeof(process->image_name) - 1] = 0;
         HeapFree( GetProcessHeap(), 0, path );
     }
-    return (UCHAR *)process->image_name;
+    return (const char *)process->image_name;
 }
 
 /*********************************************************************
