@@ -51,7 +51,23 @@ grep -aqE 'IMPACT_OVERLAY_V1|wine_process_monitor' "$BIN" && echo "OK: patch mar
   || echo "::warning::patch marker not found in $BIN - the anti-cheat will not start; check patch-report.md"
 
 if [ "$MODE" = wine ]; then
+  ROOT="$OUT/root"
   echo "::group::package"
-  XZ_OPT='-T0 -6' tar -C "$ROOT/usr" -cJf "$OUT/wine-impact-$LABEL.tar.xz" .
-  rm -rf "$ROOT"; ls -lh "$OUT/wine-impact-$LABEL.tar.xz"; echo "::endgroup::"
+  # Check disk space before packaging
+  DISK_AVAIL=$(df --output=avail -B1 "$OUT" | tail -1)
+  echo ">> Disk space available: $(( DISK_AVAIL / 1024 / 1024 )) MB"
+  echo ">> Wine install size: $(du -sh "$ROOT/usr" | cut -f1)"
+  XZ_OPT='-T0 -6' tar -C "$ROOT/usr" -cJf "$OUT/wine-impact-$LABEL.tar.xz" . 2>&1 | tee "$OUT/package.log"
+  TAR_EXIT=${PIPESTATUS[0]}
+  if [ "$TAR_EXIT" -ne 0 ]; then
+    echo "::endgroup::"
+    echo "===== tar packaging FAILED (exit code $TAR_EXIT) ====="
+    echo ">> Disk space available: $(( DISK_AVAIL / 1024 / 1024 )) MB"
+    echo ">> Wine install size: $(du -sh "$ROOT/usr" 2>/dev/null | cut -f1 || echo 'unknown')"
+    echo "::error::tar packaging failed with exit code $TAR_EXIT"
+    exit 1
+  fi
+  rm -rf "$ROOT"
+  ls -lh "$OUT/wine-impact-$LABEL.tar.xz"
+  echo "::endgroup::"
 fi
