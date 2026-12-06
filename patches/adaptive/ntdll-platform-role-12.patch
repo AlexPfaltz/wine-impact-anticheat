@@ -1,0 +1,18 @@
+--- a/dlls/ntdll/unix/system.c
++++ b/dlls/ntdll/unix/system.c
+@@ -4647,6 +4647,15 @@
+         return STATUS_SUCCESS;
+     }
+
++    case 12:  /* PlatformRole (alternate level used by some game versions) */
++    {
++        /* report a fixed platform role; the anti-cheat only needs the call to succeed */
++        if (out_size < sizeof(ULONG)) return STATUS_BUFFER_TOO_SMALL;
++        if (!output) return STATUS_INVALID_PARAMETER;
++        *(ULONG *)output = PlatformRoleMobile;
++        return STATUS_SUCCESS;
++    }
++
+     default:
+         /* FIXME: Needed by .NET Framework */
+         WARN( "Unimplemented NtPowerInformation action: %d\n", level );

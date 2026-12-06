@@ -11,6 +11,9 @@ patch   core/0003-current-kthread.patch            required
 # --- ntdll: NtPowerInformation(PlatformRole); the anti-cheat aborts without it (shared with patches/11.0) ---
 patch   ../11.0/ntdll-platform-role.patch          required fuzz=2
 
+# --- ntdll: NtPowerInformation level 12 (alternate PlatformRole level, game-specific) ---
+patch   ntdll-platform-role-12.patch               required fuzz=2
+
 # --- private header ---
 member  dlls/ntoskrnl.exe/ntoskrnl_private.h  _EPROCESS  'char image_name[15];'
 
@@ -19,3 +22,4 @@ overlay dlls/ntoskrnl.exe/ntoskrnl.c  overlay/mm-mdl.c       spec=dlls/ntoskrnl.
 overlay dlls/ntoskrnl.exe/ntoskrnl.c  overlay/ke-misc.c      spec=dlls/ntoskrnl.exe/ntoskrnl.exe.spec  required
 overlay dlls/ntoskrnl.exe/ntoskrnl.c  overlay/se-token.c     spec=dlls/ntoskrnl.exe/ntoskrnl.exe.spec  required
 overlay dlls/ntoskrnl.exe/ntoskrnl.c  overlay/ps-process.c   spec=dlls/ntoskrnl.exe/ntoskrnl.exe.spec  required
+overlay dlls/ntoskrnl.exe/ntoskrnl.c  overlay/ke-extra.c     spec=dlls/ntoskrnl.exe/ntoskrnl.exe.spec  required
