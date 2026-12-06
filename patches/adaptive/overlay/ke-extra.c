@@ -56,20 +56,26 @@ NTSTATUS WINAPI KeRegisterProcessorChangeCallback(void *callback, void *context)
     return STATUS_SUCCESS;
 }
 
-/* --- KeSetPriorityThread: set thread priority (minimal) --- */
-KPRIORITY WINAPI KeSetPriorityThread(void *thread, KPRIORITY priority)
+/* --- KeSetPriorityThread: set thread priority (minimal) ---
+ * Signature must match the declaration in include/ddk/wdm.h (PKTHREAD),
+ * otherwise gcc rejects the conflicting types. */
+KPRIORITY WINAPI KeSetPriorityThread(PKTHREAD Thread, KPRIORITY Priority)
 {
-    TRACE("%p %ld\n", thread, priority);
-    if (!thread) return STATUS_INVALID_PARAMETER;
-    return priority;
+    TRACE("%p %ld\n", Thread, Priority);
+    return Priority;
 }
 
-/* --- MmGetPhysicalAddress: virtual->physical (minimal, returns virtual as physical) --- */
+/* --- MmGetPhysicalAddress: virtual->physical (minimal, returns virtual as physical) ---
+ * PHYSICAL_ADDRESS is a union type: it cannot be cast from an integer type
+ * directly, the value has to go through the QuadPart member. */
 PHYSICAL_ADDRESS WINAPI MmGetPhysicalAddress(void *virtual_address)
 {
+    PHYSICAL_ADDRESS ret;
+
     TRACE("%p\n", virtual_address);
     /* wine does not track real physical mappings; report the virtual address as-is */
-    return (PHYSICAL_ADDRESS)(UINT_PTR)virtual_address;
+    ret.QuadPart = (ULONG_PTR)virtual_address;
+    return ret;
 }
 
 /* --- KeEnterGuardedRegion / KeLeaveGuardedRegion: guarded region (minimal stubs) --- */
