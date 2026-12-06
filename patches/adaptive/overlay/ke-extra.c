@@ -1,64 +1,23 @@
 /* @overlay ke-extra
- * Extra kernel routines the Impact/MRAC driver resolves via MmGetSystemRoutineAddress.
- * These are stubbed/minimal implementations so the driver's lookups succeed and calls don't fault.
+ * Kernel routines the Impact/MRAC driver calls directly.  Minimal
+ * implementations so the calls succeed under Wine without faulting.
+ *
+ * NOTE: deliberately do NOT export the routines the driver probes via
+ * MmGetSystemRoutineAddress for feature detection (ExReleasePushLockExclusiveEx,
+ * DbgSetDebugPrintCallback, HalInitializeOnResume, FsRtlIsExtentDangling,
+ * ObCreateObjectTypeEx, KeRegisterProcessorChangeCallback).  When those
+ * lookups fail the driver falls back to its legacy kernel path
+ * (ObRegisterCallbacks + PsSetLoadImageNotifyRoutineEx), which is the path
+ * the working Wine 11.0 build exercises end-to-end.  Exporting
+ * KeRegisterProcessorChangeCallback flips the driver onto a "modern" path
+ * that additionally requires KeDeregisterProcessorChangeCallback; with that
+ * pair inconsistent the driver's entry point fails with c000001c
+ * (STATUS_INVALID_SYSTEM_SERVICE) and ZwLoadDriver aborts.
  * @force: KeSetPriorityThread MmGetPhysicalAddress KeEnterGuardedRegion KeLeaveGuardedRegion
- * @spec: stdcall ExReleasePushLockExclusiveEx(ptr ptr)
- * @spec: stdcall DbgSetDebugPrintCallback(ptr)
- * @spec: stdcall -arch=!i386 HalInitializeOnResume()
- * @spec: stdcall FsRtlIsExtentDangling(ptr ptr ptr)
- * @spec: stdcall ObCreateObjectTypeEx(ptr ptr ptr ptr long)
- * @spec: stdcall KeRegisterProcessorChangeCallback(ptr ptr)
  * @spec: stdcall KeSetPriorityThread(ptr long)
  * @spec: stdcall MmGetPhysicalAddress(ptr)
  * @spec: stdcall ObReferenceObjectByName(ptr long ptr long ptr long ptr ptr)
  */
-
-/* --- ExReleasePushLockExclusiveEx: release an exclusive push lock --- */
-NTSTATUS WINAPI ExReleasePushLockExclusiveEx(void *push_lock, BOOLEAN *old_irql)
-{
-    TRACE("%p %p\n", push_lock, old_irql);
-    if (old_irql) *old_irql = FALSE;
-    return STATUS_SUCCESS;
-}
-
-/* --- DbgSetDebugPrintCallback: register a debug print callback (stub) --- */
-NTSTATUS WINAPI DbgSetDebugPrintCallback(void *callback)
-{
-    TRACE("%p\n", callback);
-    return STATUS_SUCCESS;
-}
-
-/* --- HalInitializeOnResume: HAL init on resume (stub) --- */
-NTSTATUS WINAPI HalInitializeOnResume(void)
-{
-    return STATUS_SUCCESS;
-}
-
-/* --- FsRtlIsExtentDangling: check if an extent is dangling (stub) --- */
-BOOLEAN WINAPI FsRtlIsExtentDangling(void *extent, void *record, ULONG *out)
-{
-    TRACE("%p %p %p\n", extent, record, out);
-    if (out) *out = 0;
-    return FALSE;
-}
-
-/* --- ObCreateObjectTypeEx: create an object type (stub) ---
- * The spec entry declares 5 parameters (ptr ptr ptr ptr long).  On i386 the
- * stdcall decoration encodes the total parameter size (5*4 = 20 bytes ->
- * ObCreateObjectTypeEx@20), so the C definition MUST have the same number of
- * parameters or the i386 ntoskrnl.exe link fails with an undefined reference. */
-NTSTATUS WINAPI ObCreateObjectTypeEx(void *name, void *type, void *release, void *inheritable, ULONG flags)
-{
-    TRACE("%p %p %p %p %lu\n", name, type, release, inheritable, flags);
-    return STATUS_SUCCESS;
-}
-
-/* --- KeRegisterProcessorChangeCallback: register processor change callback (stub) --- */
-NTSTATUS WINAPI KeRegisterProcessorChangeCallback(void *callback, void *context)
-{
-    TRACE("%p %p\n", callback, context);
-    return STATUS_SUCCESS;
-}
 
 /* --- KeSetPriorityThread: set thread priority (minimal) ---
  * Signature must match the declaration in include/ddk/wdm.h (PKTHREAD),
