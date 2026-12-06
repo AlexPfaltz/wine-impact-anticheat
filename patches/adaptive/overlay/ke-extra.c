@@ -42,10 +42,14 @@ BOOLEAN WINAPI FsRtlIsExtentDangling(void *extent, void *record, ULONG *out)
     return FALSE;
 }
 
-/* --- ObCreateObjectTypeEx: create an object type (stub) --- */
-NTSTATUS WINAPI ObCreateObjectTypeEx(void *name, void *type, void *release, ULONG flags)
+/* --- ObCreateObjectTypeEx: create an object type (stub) ---
+ * The spec entry declares 5 parameters (ptr ptr ptr ptr long).  On i386 the
+ * stdcall decoration encodes the total parameter size (5*4 = 20 bytes ->
+ * ObCreateObjectTypeEx@20), so the C definition MUST have the same number of
+ * parameters or the i386 ntoskrnl.exe link fails with an undefined reference. */
+NTSTATUS WINAPI ObCreateObjectTypeEx(void *name, void *type, void *release, void *inheritable, ULONG flags)
 {
-    TRACE("%p %p %p %lu\n", name, type, release, flags);
+    TRACE("%p %p %p %p %lu\n", name, type, release, inheritable, flags);
     return STATUS_SUCCESS;
 }
 

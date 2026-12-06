@@ -1,0 +1,11 @@
+--- a/dlls/wow64/system.c
++++ b/dlls/wow64/system.c
+@@ -243,6 +243,8 @@
+     case SystemBatteryState:   /* SYSTEM_BATTERY_STATE */
+     case SystemExecutionState:   /* ULONG */
+     case ProcessorInformation:   /* PROCESSOR_POWER_INFORMATION */
++    case 12:                    /* PlatformRole (alternate level used by some game versions) */
++    case 75:                    /* PlatformRole */
+         return NtPowerInformation( level, in_buf, in_len, out_buf, out_len );
+ 
+     default:

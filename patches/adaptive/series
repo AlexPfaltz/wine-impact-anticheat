@@ -14,6 +14,10 @@ patch   ../11.0/ntdll-platform-role.patch          required fuzz=2
 # --- ntdll: NtPowerInformation level 12 (alternate PlatformRole level, game-specific) ---
 patch   ntdll-platform-role-12.patch               required fuzz=2
 
+# --- wow64 conversion layer: whitelist PlatformRole levels 12/75 so 32-bit (wow64)
+#     apps reach the patched host ntdll instead of getting STATUS_NOT_IMPLEMENTED ---
+patch   wow64-power-role.patch                     required fuzz=2
+
 # --- private header ---
 member  dlls/ntoskrnl.exe/ntoskrnl_private.h  _EPROCESS  'char image_name[15];'
 
