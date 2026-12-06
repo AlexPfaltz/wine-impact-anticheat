@@ -228,9 +228,15 @@ def do_overlay(tree, rel, snippet, spec_rel, flags, rep):
             rep.add(label, 'ok', 'replaced ' + ('(forced)' if sc.name in force else 'upstream stub'))
         else:
             rep.add(label, 'skip', 'base already implements it')
+    marker = f'/* ---- impact overlay: {sname} ---- */'
     for i, sc in replace.items():
         first = next(k for k, l in enumerate(sc.lines) if l.strip())
         newlines = [''] + sc.lines[first:]
+        # the chunker glues the block marker (plus the blank line before it) onto the
+        # first function of an inserted block; force-replacing that function would drop
+        # the marker and make a re-apply non-idempotent, so keep it
+        if any(l.strip() == marker for l in chunks[i].lines[:2]):
+            newlines = ['', marker] + newlines
         chunks[i] = Chunk(newlines, strip_code('\n'.join(newlines)))
     # insertion block (before DllMain, else end of file)
     if add:
