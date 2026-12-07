@@ -233,10 +233,31 @@ LONG WINAPI KeResetEvent( PRKEVENT event )
 }
 '''
 
+SRV = '''#include <stdio.h>
+#include <unistd.h>
+
+WINE_DEFAULT_DEBUG_CHANNEL(server);
+
+unsigned int CDECL wine_server_call( void *req_ptr )
+{
+    FIXME("stub\\n");
+    return 0;
+}
+
+unsigned int server_wait( const union select_op *select_op, data_size_t size, UINT flags,
+                          const LARGE_INTEGER *timeout )
+{
+    FIXME("stub\\n");
+    return 0;
+}
+'''
+
 def make_tree(src, with_core=False):
     t = tempfile.mkdtemp(); d = os.path.join(t, 'dlls', 'ntoskrnl.exe'); os.makedirs(d); os.makedirs(os.path.join(t, 'include', 'ddk'))
     pk.write(os.path.join(d, 'ntoskrnl.c'), src); pk.write(os.path.join(d, 'ntoskrnl.exe.spec'), SPEC)
     pk.write(os.path.join(d, 'ntoskrnl_private.h'), PRIV); pk.write(os.path.join(d, 'sync.c'), SYNC)
+    os.makedirs(os.path.join(t, 'dlls', 'ntdll', 'unix'))
+    pk.write(os.path.join(t, 'dlls', 'ntdll', 'unix', 'server.c'), SRV)
     return t
 
 def overlay_series(tmp):
@@ -276,6 +297,12 @@ def main():
             check('@ stdcall PsGetProcessImageFileName(ptr)' in spec, 'spec: stub -> stdcall')
             check('@ stdcall KeStallExecutionProcessor(long)' in spec, 'spec: new entry added')
             check('@ stdcall KeGetProcessorNumberFromIndex(long ptr)' in spec, 'spec: KeGetProcessorNumberFromIndex added')
+            srv = pk.read(os.path.join(t, 'dlls/ntdll/unix/server.c'))
+            check('impact-diag: call pid' in srv and 'impact-diag: wait pid' in srv, 'ntdll: server call/wait probes installed')
+            check('static int impact_srv_diag_on(void);' in srv, 'ntdll: forward declaration of static helper')
+            check(srv.count('static int impact_srv_diag_on(void)\n{') == 1, 'ntdll: helper defined exactly once')
+            check('FIXME("stub' not in srv, 'ntdll: stubs replaced')
+            check(srv.index('impact overlay (ntdll-server-diag.c): forward declarations') < srv.index('unsigned int CDECL wine_server_call'), 'ntdll: forward decls before first use')
             if label == 'newer base':
                 check(c.count('static void fill_mdl_pfns') == 1, 'fill_mdl_pfns not duplicated')
                 check(c.count('PsDereferencePrimaryToken(PACCESS_TOKEN') == 1, 'upstream PsDereferencePrimaryToken kept (not duplicated)')

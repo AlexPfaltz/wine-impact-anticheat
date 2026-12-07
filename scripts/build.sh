@@ -40,6 +40,10 @@ if [ "$MODE" = ntoskrnl ]; then
   T=dlls/ntoskrnl.exe/x86_64-windows/ntoskrnl.exe
   phase make make -j"$JOBS" "$T"
   cp -v "$T" "$OUT/ntoskrnl.exe"; BIN="$OUT/ntoskrnl.exe"
+  # ntdll carries the server-call/wait diagnostic probes; ship it with ntoskrnl.exe
+  T2=dlls/ntdll/x86_64-windows/ntdll.dll
+  phase make make -j"$JOBS" "$T2"
+  cp -v "$T2" "$OUT/ntdll.dll"
 else
   phase make make -j"$JOBS"
   ROOT="$OUT/root"; rm -rf "$ROOT"
@@ -49,6 +53,10 @@ fi
 
 grep -aqE 'IMPACT_OVERLAY_V1|wine_process_monitor' "$BIN" && echo "OK: patch marker present in $BIN" \
   || echo "::warning::patch marker not found in $BIN - the anti-cheat will not start; check patch-report.md"
+if [ "$MODE" = ntoskrnl ] && [ -f "$OUT/ntdll.dll" ]; then
+  grep -aq 'IMPACT_NTDLL_DIAG_V1' "$OUT/ntdll.dll" && echo "OK: diag marker present in $OUT/ntdll.dll" \
+    || echo "::warning::diag marker not found in $OUT/ntdll.dll - probes missing from this build"
+fi
 
 if [ "$MODE" = wine ]; then
   ROOT="$OUT/root"

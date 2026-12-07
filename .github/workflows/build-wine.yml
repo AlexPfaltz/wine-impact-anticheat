@@ -107,9 +107,16 @@ jobs:
         run: |
           if [ "$MODE" = wine ]; then F="report/wine-impact-${{ steps.fetch.outputs.label }}.tar.xz"; else F="report/ntoskrnl.exe"; fi
           [ -s "$F" ] || { echo "::error::build output $F is missing or empty"; ls -la report | head -50; exit 1; }
+          F2=""
+          if [ "$MODE" = ntoskrnl ]; then
+            F2="report/ntdll.dll"
+            [ -s "$F2" ] || { echo "::error::build output $F2 is missing or empty"; ls -la report | head -50; exit 1; }
+          fi
+          FILES="$F"; [ -n "$F2" ] && FILES="$F"$'\n'"$F2"
           echo "file=$F" >> "$GITHUB_OUTPUT"
+          { echo "files<<WINEFILES"; echo "$FILES"; echo "WINEFILES"; } >> "$GITHUB_OUTPUT"
           echo "size=$(stat -c%s "$F")" >> "$GITHUB_OUTPUT"
-          ls -lh "$F"
+          ls -lh "$F" $F2
           df -h . | tail -1
 
       - name: Upload build as workflow artifact (fallback, always available)
@@ -117,7 +124,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: build-${{ steps.fetch.outputs.label }}
-          path: ${{ steps.out.outputs.file }}
+          path: ${{ steps.out.outputs.files }}
           compression-level: 0
           retention-days: 14
 
@@ -143,7 +150,9 @@ jobs:
             - **Build ID**: ${{ github.run_id }}
             - **Source**: ${{ inputs.source }}
             - **Patches**: ${{ inputs.patches }}
-          files: report/ntoskrnl.exe
+          files: |
+            report/ntoskrnl.exe
+            report/ntdll.dll
           fail_on_unmatched_files: true
           prerelease: true
           make_latest: false
