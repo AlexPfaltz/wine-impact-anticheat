@@ -57,7 +57,8 @@ jobs:
         if: env.MODE != 'check'
         run: |
           sudo apt-get update
-          PKGS="build-essential flex bison autoconf mingw-w64 gcc-mingw-w64 pkg-config xz-utils ccache"
+          PKGS="build-essential flex bison autoconf mingw-w64 gcc-mingw-w64 pkg-config xz-utils ccache
+            libfreetype-dev libfontconfig-dev"
           if [ "$MODE" = wine ]; then
             PKGS="$PKGS libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxfixes-dev libxrender-dev
               libxinerama-dev libxcomposite-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev wayland-protocols
