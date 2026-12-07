@@ -21,17 +21,20 @@
  */
 
 /* diagnostic rate limiter: the driver init path is short, hot functions get
- * a fixed budget of logged calls so the log stays readable */
-#define IMPACT_EXTRA_DIAG_LIMIT 1000
-static unsigned int impact_extra_diag_calls[8];
-#define IMPACT_EXTRA_DIAG(id) (impact_extra_diag_calls[id]++ < IMPACT_EXTRA_DIAG_LIMIT)
+ * a fixed budget of logged calls so the log stays readable.  A function (not a
+ * macro) so patchkit forward-declares it near the top of ntoskrnl.c. */
+static BOOL impact_extra_diag(unsigned id)
+{
+    static unsigned int calls[8];
+    return calls[id]++ < 1000;
+}
 
 /* --- KeSetPriorityThread: set thread priority (minimal) ---
  * Signature must match the declaration in include/ddk/wdm.h (PKTHREAD),
  * otherwise gcc rejects the conflicting types. */
 KPRIORITY WINAPI KeSetPriorityThread(PKTHREAD Thread, KPRIORITY Priority)
 {
-    if (IMPACT_EXTRA_DIAG(0)) FIXME("%p %ld\n", Thread, Priority);
+    if (impact_extra_diag(0)) FIXME("%p %ld\n", Thread, Priority);
     return Priority;
 }
 
@@ -42,7 +45,7 @@ PHYSICAL_ADDRESS WINAPI MmGetPhysicalAddress(void *virtual_address)
 {
     PHYSICAL_ADDRESS ret;
 
-    if (IMPACT_EXTRA_DIAG(1)) FIXME("%p\n", virtual_address);
+    if (impact_extra_diag(1)) FIXME("%p\n", virtual_address);
     /* wine does not track real physical mappings; report the virtual address as-is */
     ret.QuadPart = (ULONG_PTR)virtual_address;
     return ret;
@@ -51,12 +54,12 @@ PHYSICAL_ADDRESS WINAPI MmGetPhysicalAddress(void *virtual_address)
 /* --- KeEnterGuardedRegion / KeLeaveGuardedRegion: guarded region (minimal stubs) --- */
 void WINAPI KeEnterGuardedRegion(void)
 {
-    if (IMPACT_EXTRA_DIAG(2)) FIXME("\n");
+    if (impact_extra_diag(2)) FIXME("\n");
 }
 
 void WINAPI KeLeaveGuardedRegion(void)
 {
-    if (IMPACT_EXTRA_DIAG(3)) FIXME("\n");
+    if (impact_extra_diag(3)) FIXME("\n");
 }
 
 /* --- MmGetSystemRoutineAddress: same resolution as the wine stock version,
@@ -86,7 +89,7 @@ PVOID WINAPI MmGetSystemRoutineAddress(PUNICODE_STRING SystemRoutineName)
         RtlFreeAnsiString( &routineNameA );
     }
 
-    if (IMPACT_EXTRA_DIAG(4)) FIXME( "%s -> %p\n", debugstr_us(SystemRoutineName), pFunc );
+    if (impact_extra_diag(4)) FIXME( "%s -> %p\n", debugstr_us(SystemRoutineName), pFunc );
     return pFunc;
 }
 
@@ -104,7 +107,7 @@ NTSTATUS WINAPI PsCreateSystemThread(PHANDLE ThreadHandle, ULONG DesiredAccess,
     status = RtlCreateUserThread(ProcessHandle, 0, FALSE, 0, 0,
                                  0, StartRoutine, StartContext,
                                  ThreadHandle, ClientId);
-    if (IMPACT_EXTRA_DIAG(5))
+    if (impact_extra_diag(5))
         FIXME("start %p ctx %p proc %p handle %p -> %#lx\n",
               StartRoutine, StartContext, ProcessHandle, ThreadHandle, status);
     return status;

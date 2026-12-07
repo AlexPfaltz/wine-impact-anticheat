@@ -9,10 +9,13 @@
 const char impact_overlay_marker[] = "IMPACT_OVERLAY_V1";
 
 /* diagnostic rate limiter: hot per-process functions log a fixed budget of
- * calls so the driver init sequence stays visible without flooding the log */
-#define IMPACT_DIAG_LIMIT 300
-static unsigned int impact_diag_calls[8];
-#define IMPACT_DIAG(id) (impact_diag_calls[id]++ < IMPACT_DIAG_LIMIT)
+ * calls so the driver init sequence stays visible without flooding the log.
+ * A function (not a macro) so patchkit forward-declares it near the top. */
+static BOOL impact_diag(unsigned id)
+{
+    static unsigned int calls[8];
+    return calls[id]++ < 300;
+}
 
 static HANDLE impact_open_process_handle( PEPROCESS process, ACCESS_MASK access )
 {
@@ -60,7 +63,7 @@ static WCHAR *impact_get_process_image_path( PEPROCESS process )
  */
 const char * WINAPI PsGetProcessImageFileName( PEPROCESS process )
 {
-    if (IMPACT_DIAG(0)) FIXME( "%p\n", process );
+    if (impact_diag(0)) FIXME( "%p\n", process );
 
     if (!process->image_name[0])
     {
@@ -84,7 +87,7 @@ LONGLONG WINAPI PsGetProcessCreateTimeQuadPart( PEPROCESS process )
     KERNEL_USER_TIMES times = {{{0}}};
     HANDLE handle;
 
-    if (IMPACT_DIAG(1)) FIXME( "%p\n", process );
+    if (impact_diag(1)) FIXME( "%p\n", process );
 
     if ((handle = impact_open_process_handle( process, PROCESS_QUERY_LIMITED_INFORMATION )))
     {
@@ -103,7 +106,7 @@ void * WINAPI PsGetProcessSectionBaseAddress( PEPROCESS process )
     void *base = NULL;
     HANDLE handle;
 
-    if (IMPACT_DIAG(2)) FIXME( "%p\n", process );
+    if (impact_diag(2)) FIXME( "%p\n", process );
 
     if ((handle = impact_open_process_handle( process, PROCESS_VM_READ )))
     {
@@ -143,7 +146,7 @@ NTSTATUS WINAPI PsReferenceProcessFilePointer( PEPROCESS process, FILE_OBJECT **
 {
     WCHAR *path;
 
-    if (IMPACT_DIAG(3)) FIXME( "%p %p\n", process, file );
+    if (impact_diag(3)) FIXME( "%p %p\n", process, file );
 
     if (!(path = impact_get_process_image_path( process ))) return STATUS_UNSUCCESSFUL;
     *file = impact_create_image_file_object( path );
@@ -163,7 +166,7 @@ NTSTATUS WINAPI MmCopyVirtualMemory( PEPROCESS fromprocess, void *fromaddress, P
     SIZE_T done = 0, chunk, size;
     char *buffer = NULL;
 
-    if (IMPACT_DIAG(4)) FIXME( "fromprocess %p, fromaddress %p, toprocess %p, toaddress %p, bufsize %Iu, mode %d, copied %p\n",
+    if (impact_diag(4)) FIXME( "fromprocess %p, fromaddress %p, toprocess %p, toaddress %p, bufsize %Iu, mode %d, copied %p\n",
            fromprocess, fromaddress, toprocess, toaddress, bufsize, mode, copied );
 
     *copied = 0;
@@ -364,7 +367,7 @@ static void impact_update_process_list( BOOL notify )
     struct impact_known_process *known, *old;
     unsigned int count = 0, i, routine_count, old_count;
 
-    if (IMPACT_DIAG(5)) FIXME( "updating process list\n" );
+    if (impact_diag(5)) FIXME( "updating process list\n" );
 
     if (!(list = impact_get_process_list())) return;
     for (spi = list; spi; spi = impact_next_process( spi )) count++;
