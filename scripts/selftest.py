@@ -205,10 +205,28 @@ struct _EPROCESS
     BOOL wow64;
 };
 '''
+SYNC = '''
+NTSTATUS WINAPI KeWaitForSingleObject( void *obj, KWAIT_REASON reason,
+    KPROCESSOR_MODE mode, BOOLEAN alertable, LARGE_INTEGER *timeout )
+{
+    return STATUS_SUCCESS;
+}
+void WINAPI KeInitializeEvent( PRKEVENT event, EVENT_TYPE type, BOOLEAN state )
+{
+}
+LONG WINAPI KeSetEvent( PRKEVENT event, KPRIORITY increment, BOOLEAN wait )
+{
+    return 0;
+}
+void WINAPI KeClearEvent( PRKEVENT event )
+{
+}
+'''
+
 def make_tree(src, with_core=False):
     t = tempfile.mkdtemp(); d = os.path.join(t, 'dlls', 'ntoskrnl.exe'); os.makedirs(d); os.makedirs(os.path.join(t, 'include', 'ddk'))
     pk.write(os.path.join(d, 'ntoskrnl.c'), src); pk.write(os.path.join(d, 'ntoskrnl.exe.spec'), SPEC)
-    pk.write(os.path.join(d, 'ntoskrnl_private.h'), PRIV)
+    pk.write(os.path.join(d, 'ntoskrnl_private.h'), PRIV); pk.write(os.path.join(d, 'sync.c'), SYNC)
     return t
 
 def overlay_series(tmp):

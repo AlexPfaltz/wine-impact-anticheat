@@ -108,7 +108,8 @@ NTSTATUS WINAPI PsCreateSystemThread(PHANDLE ThreadHandle, ULONG DesiredAccess,
                                  0, StartRoutine, StartContext,
                                  ThreadHandle, ClientId);
     if (impact_extra_diag(5))
-        FIXME("start %p ctx %p proc %p handle %p -> %#lx\n",
-              StartRoutine, StartContext, ProcessHandle, ThreadHandle, status);
+        FIXME("start %p ctx %p proc %p handle %p -> %#lx tid %lu.%lu\n",
+              StartRoutine, StartContext, ProcessHandle, ThreadHandle, status,
+              ClientId ? ClientId->UniqueProcess : 0, ClientId ? ClientId->UniqueThread : 0);
     return status;
 }

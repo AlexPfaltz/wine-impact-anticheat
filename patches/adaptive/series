@@ -27,3 +27,4 @@ overlay dlls/ntoskrnl.exe/ntoskrnl.c  overlay/ke-misc.c      spec=dlls/ntoskrnl.
 overlay dlls/ntoskrnl.exe/ntoskrnl.c  overlay/se-token.c     spec=dlls/ntoskrnl.exe/ntoskrnl.exe.spec  required
 overlay dlls/ntoskrnl.exe/ntoskrnl.c  overlay/ps-process.c   spec=dlls/ntoskrnl.exe/ntoskrnl.exe.spec  required
 overlay dlls/ntoskrnl.exe/ntoskrnl.c  overlay/ke-extra.c     spec=dlls/ntoskrnl.exe/ntoskrnl.exe.spec  required
+overlay dlls/ntoskrnl.exe/sync.c     overlay/ke-sync.c    required
