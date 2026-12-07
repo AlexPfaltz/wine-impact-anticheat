@@ -5,9 +5,10 @@
  * waits on or signals such an event blocks in read() with no log line at all.
  * The Impact/MRAC worker threads hang exactly there on Wine 11.19, so these
  * four functions are replaced with a verbatim copy of the stock body plus a
- * rate-limited FIXME to reveal who waits on what during driver init.
- * @force: KeWaitForSingleObject KeSetEvent KeInitializeEvent KeClearEvent
- *          KeWaitForMultipleObjects KeResetEvent
+ * rate-limited FIXME to reveal who waits on what during driver init.  The
+ * last two (multi-object wait, event reset) close the remaining silent
+ * wait paths the worker threads can block in.
+ * @force: KeWaitForSingleObject KeSetEvent KeInitializeEvent KeClearEvent KeWaitForMultipleObjects KeResetEvent
  */
 
 /* diagnostic rate limiter: the driver init path is short; hot wait functions
