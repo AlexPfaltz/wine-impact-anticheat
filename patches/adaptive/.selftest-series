@@ -1,0 +1,6 @@
+member  dlls/ntoskrnl.exe/ntoskrnl_private.h  _EPROCESS  'char image_name[15];'
+overlay dlls/ntoskrnl.exe/ntoskrnl.c  overlay/mm-mdl.c       spec=dlls/ntoskrnl.exe/ntoskrnl.exe.spec  required
+overlay dlls/ntoskrnl.exe/ntoskrnl.c  overlay/ke-misc.c      spec=dlls/ntoskrnl.exe/ntoskrnl.exe.spec  required
+overlay dlls/ntoskrnl.exe/ntoskrnl.c  overlay/se-token.c     spec=dlls/ntoskrnl.exe/ntoskrnl.exe.spec  required
+overlay dlls/ntoskrnl.exe/ntoskrnl.c  overlay/ps-process.c   spec=dlls/ntoskrnl.exe/ntoskrnl.exe.spec  required
+overlay dlls/ntoskrnl.exe/ntoskrnl.c  overlay/ke-extra.c     spec=dlls/ntoskrnl.exe/ntoskrnl.exe.spec  required

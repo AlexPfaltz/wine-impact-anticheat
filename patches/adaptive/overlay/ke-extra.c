@@ -13,18 +13,25 @@
  * that additionally requires KeDeregisterProcessorChangeCallback; with that
  * pair inconsistent the driver's entry point fails with c000001c
  * (STATUS_INVALID_SYSTEM_SERVICE) and ZwLoadDriver aborts.
- * @force: KeSetPriorityThread MmGetPhysicalAddress KeEnterGuardedRegion KeLeaveGuardedRegion
+ * @force: KeSetPriorityThread MmGetPhysicalAddress KeEnterGuardedRegion KeLeaveGuardedRegion MmGetSystemRoutineAddress
  * @spec: stdcall KeSetPriorityThread(ptr long)
  * @spec: stdcall MmGetPhysicalAddress(ptr)
  * @spec: stdcall ObReferenceObjectByName(ptr long ptr long ptr long ptr ptr)
+ * @spec: stdcall MmGetSystemRoutineAddress(ptr)
  */
+
+/* diagnostic rate limiter: the driver init path is short, hot functions get
+ * a fixed budget of logged calls so the log stays readable */
+#define IMPACT_EXTRA_DIAG_LIMIT 1000
+static unsigned int impact_extra_diag_calls[8];
+#define IMPACT_EXTRA_DIAG(id) (impact_extra_diag_calls[id]++ < IMPACT_EXTRA_DIAG_LIMIT)
 
 /* --- KeSetPriorityThread: set thread priority (minimal) ---
  * Signature must match the declaration in include/ddk/wdm.h (PKTHREAD),
  * otherwise gcc rejects the conflicting types. */
 KPRIORITY WINAPI KeSetPriorityThread(PKTHREAD Thread, KPRIORITY Priority)
 {
-    TRACE("%p %ld\n", Thread, Priority);
+    if (IMPACT_EXTRA_DIAG(0)) FIXME("%p %ld\n", Thread, Priority);
     return Priority;
 }
 
@@ -35,7 +42,7 @@ PHYSICAL_ADDRESS WINAPI MmGetPhysicalAddress(void *virtual_address)
 {
     PHYSICAL_ADDRESS ret;
 
-    TRACE("%p\n", virtual_address);
+    if (IMPACT_EXTRA_DIAG(1)) FIXME("%p\n", virtual_address);
     /* wine does not track real physical mappings; report the virtual address as-is */
     ret.QuadPart = (ULONG_PTR)virtual_address;
     return ret;
@@ -44,10 +51,41 @@ PHYSICAL_ADDRESS WINAPI MmGetPhysicalAddress(void *virtual_address)
 /* --- KeEnterGuardedRegion / KeLeaveGuardedRegion: guarded region (minimal stubs) --- */
 void WINAPI KeEnterGuardedRegion(void)
 {
-    TRACE("\n");
+    if (IMPACT_EXTRA_DIAG(2)) FIXME("\n");
 }
 
 void WINAPI KeLeaveGuardedRegion(void)
 {
-    TRACE("\n");
+    if (IMPACT_EXTRA_DIAG(3)) FIXME("\n");
+}
+
+/* --- MmGetSystemRoutineAddress: same resolution as the wine stock version,
+ * but every lookup is logged (the stock version only logs failures, which
+ * hides the functions the driver successfully resolves during init) --- */
+PVOID WINAPI MmGetSystemRoutineAddress(PUNICODE_STRING SystemRoutineName)
+{
+    HMODULE hMod;
+    STRING routineNameA;
+    PVOID pFunc = NULL;
+
+    static const WCHAR ntoskrnlW[] = {'n','t','o','s','k','r','n','l','.','e','x','e',0};
+    static const WCHAR halW[] = {'h','a','l','.','d','l','l',0};
+
+    if (!SystemRoutineName) return NULL;
+
+    if (RtlUnicodeStringToAnsiString( &routineNameA, SystemRoutineName, TRUE ) == STATUS_SUCCESS)
+    {
+        /* We only support functions exported from ntoskrnl.exe or hal.dll */
+        hMod = GetModuleHandleW( ntoskrnlW );
+        pFunc = GetProcAddress( hMod, routineNameA.Buffer );
+        if (!pFunc)
+        {
+            hMod = LoadLibraryW( halW );
+            if (hMod) pFunc = GetProcAddress( hMod, routineNameA.Buffer );
+        }
+        RtlFreeAnsiString( &routineNameA );
+    }
+
+    if (IMPACT_EXTRA_DIAG(4)) FIXME( "%s -> %p\n", debugstr_us(SystemRoutineName), pFunc );
+    return pFunc;
 }
