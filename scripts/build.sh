@@ -42,9 +42,10 @@ if [ "$MODE" = ntoskrnl ]; then
   cp -v "$T" "$OUT/ntoskrnl.exe"; BIN="$OUT/ntoskrnl.exe"
   # The server-call/wait probes live in dlls/ntdll/unix/*.c, which wine compiles into
   # the unixlib module ntdll.so (host ELF loaded by every wine process), NOT into the
-  # PE ntdll.dll. Target name varies across wine versions; try the known ones.
-  for T2 in dlls/ntdll/x86_64-unix/ntdll.so dlls/ntdll/ntdll.so dlls/ntdll/x86_64-windows/ntdll.so; do
-    phase make make -j"$JOBS" "$T2" && break || true
+  # PE ntdll.dll. Per tools/makedep.c output_unix_lib() the target is <module-dir>/ntdll.so;
+  # older layouts used an arch-prefixed dir, so probe a couple of names (no phase(): it exits on failure).
+  for T2 in dlls/ntdll/ntdll.so dlls/ntdll/x86_64-unix/ntdll.so; do
+    if make -j"$JOBS" "$T2" >> "$OUT/ntdll-so.log" 2>&1; then break; fi
   done
   U="$(find dlls/ntdll -name ntdll.so -print -quit)"
   if [ -n "$U" ]; then cp -v "$U" "$OUT/ntdll.so"; else
