@@ -13,7 +13,7 @@
  * that additionally requires KeDeregisterProcessorChangeCallback; with that
  * pair inconsistent the driver's entry point fails with c000001c
  * (STATUS_INVALID_SYSTEM_SERVICE) and ZwLoadDriver aborts.
- * @force: KeSetPriorityThread MmGetPhysicalAddress KeEnterGuardedRegion KeLeaveGuardedRegion MmGetSystemRoutineAddress
+ * @force: KeSetPriorityThread MmGetPhysicalAddress KeEnterGuardedRegion KeLeaveGuardedRegion MmGetSystemRoutineAddress PsCreateSystemThread
  * @spec: stdcall KeSetPriorityThread(ptr long)
  * @spec: stdcall MmGetPhysicalAddress(ptr)
  * @spec: stdcall ObReferenceObjectByName(ptr long ptr long ptr long ptr ptr)
@@ -88,4 +88,24 @@ PVOID WINAPI MmGetSystemRoutineAddress(PUNICODE_STRING SystemRoutineName)
 
     if (IMPACT_EXTRA_DIAG(4)) FIXME( "%s -> %p\n", debugstr_us(SystemRoutineName), pFunc );
     return pFunc;
+}
+
+/* --- PsCreateSystemThread: same as the wine stock version, but logged.
+ * The driver creates worker threads (e.g. for ObRegisterCallbacks) through
+ * this; a silent failure here would stall init with no further kernel calls. */
+NTSTATUS WINAPI PsCreateSystemThread(PHANDLE ThreadHandle, ULONG DesiredAccess,
+                                     POBJECT_ATTRIBUTES ObjectAttributes,
+                                     HANDLE ProcessHandle, PCLIENT_ID ClientId,
+                                     PKSTART_ROUTINE StartRoutine, PVOID StartContext)
+{
+    NTSTATUS status;
+
+    if (!ProcessHandle) ProcessHandle = GetCurrentProcess();
+    status = RtlCreateUserThread(ProcessHandle, 0, FALSE, 0, 0,
+                                 0, StartRoutine, StartContext,
+                                 ThreadHandle, ClientId);
+    if (IMPACT_EXTRA_DIAG(5))
+        FIXME("start %p ctx %p proc %p handle %p -> %#lx\n",
+              StartRoutine, StartContext, ProcessHandle, ThreadHandle, status);
+    return status;
 }
