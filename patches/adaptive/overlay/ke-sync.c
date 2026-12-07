@@ -7,6 +7,7 @@
  * four functions are replaced with a verbatim copy of the stock body plus a
  * rate-limited FIXME to reveal who waits on what during driver init.
  * @force: KeWaitForSingleObject KeSetEvent KeInitializeEvent KeClearEvent
+ *          KeWaitForMultipleObjects KeResetEvent
  */
 
 /* diagnostic rate limiter: the driver init path is short; hot wait functions
@@ -78,4 +79,143 @@ void WINAPI KeClearEvent( PRKEVENT event )
 {
     if (impact_sync_diag(3)) FIXME("event %p\n", event);
     KeResetEvent( event );
+}
+
+/* extended probes: direct multi-object waits and event reset */
+NTSTATUS WINAPI KeWaitForMultipleObjects(ULONG count, void *pobjs[],
+    WAIT_TYPE wait_type, KWAIT_REASON reason, KPROCESSOR_MODE mode,
+    BOOLEAN alertable, LARGE_INTEGER *timeout, KWAIT_BLOCK *wait_blocks)
+{
+    if (impact_sync_diag(4)) FIXME("count %lu wait_type %u reason %u alertable %u timeout %p\n", count, wait_type, reason, alertable, timeout);
+    DISPATCHER_HEADER **objs = (DISPATCHER_HEADER **)pobjs;
+    HANDLE handles[MAXIMUM_WAIT_OBJECTS];
+    NTSTATUS ret;
+    ULONG i;
+
+    TRACE("count %lu, objs %p, wait_type %u, reason %u, mode %d, alertable %u, timeout %p, wait_blocks %p.\n",
+        count, objs, wait_type, reason, mode, alertable, timeout, wait_blocks);
+
+    /* We co-opt DISPATCHER_HEADER.WaitListHead:
+     * Blink stores a handle to the synchronization object,
+     * Flink stores the number of threads currently waiting on this object. */
+
+    EnterCriticalSection( &sync_cs );
+    for (i = 0; i < count; i++)
+    {
+        if (objs[i]->WaitListHead.Blink == INVALID_HANDLE_VALUE)
+        {
+            ObOpenObjectByPointer( objs[i], OBJ_KERNEL_HANDLE, NULL, SYNCHRONIZE, NULL, KernelMode, &handles[i] );
+            continue;
+        }
+
+        ++*((ULONG_PTR *)&objs[i]->WaitListHead.Flink);
+        if (!objs[i]->WaitListHead.Blink)
+        {
+            switch (objs[i]->Type)
+            {
+            case TYPE_MANUAL_TIMER:
+            case TYPE_MANUAL_EVENT:
+                objs[i]->WaitListHead.Blink = CreateEventW( NULL, TRUE, objs[i]->SignalState, NULL );
+                break;
+            case TYPE_AUTO_TIMER:
+            case TYPE_AUTO_EVENT:
+                objs[i]->WaitListHead.Blink = CreateEventW( NULL, FALSE, objs[i]->SignalState, NULL );
+                break;
+            case TYPE_MUTEX:
+                objs[i]->WaitListHead.Blink = CreateMutexW( NULL, FALSE, NULL );
+                break;
+            case TYPE_SEMAPHORE:
+            {
+                KSEMAPHORE *semaphore = CONTAINING_RECORD(objs[i], KSEMAPHORE, Header);
+                objs[i]->WaitListHead.Blink = CreateSemaphoreW( NULL,
+                    semaphore->Header.SignalState, semaphore->Limit, NULL );
+                break;
+            }
+            }
+        }
+
+        handles[i] = objs[i]->WaitListHead.Blink;
+    }
+    LeaveCriticalSection( &sync_cs );
+
+    ret = NtWaitForMultipleObjects( count, handles, wait_type, alertable, timeout );
+
+    EnterCriticalSection( &sync_cs );
+    for (i = 0; i < count; i++)
+    {
+        if (ret == i || (!ret && wait_type == WaitAll))
+        {
+            switch (objs[i]->Type)
+            {
+            case TYPE_AUTO_EVENT:
+            case TYPE_AUTO_TIMER:
+                objs[i]->SignalState = FALSE;
+                break;
+            case TYPE_MUTEX:
+            case TYPE_SEMAPHORE:
+                --objs[i]->SignalState;
+                break;
+            }
+        }
+
+        if (objs[i]->WaitListHead.Blink == INVALID_HANDLE_VALUE)
+        {
+            NtClose( handles[i] );
+        }
+        else if (!--*((ULONG_PTR *)&objs[i]->WaitListHead.Flink))
+        {
+            switch (objs[i]->Type)
+            {
+            case TYPE_AUTO_TIMER:
+            case TYPE_MANUAL_TIMER:
+            case TYPE_MANUAL_EVENT:
+            case TYPE_AUTO_EVENT:
+            case TYPE_SEMAPHORE:
+                CloseHandle(objs[i]->WaitListHead.Blink);
+                objs[i]->WaitListHead.Blink = NULL;
+                break;
+            case TYPE_MUTEX:
+                /* Native will panic if a mutex is destroyed while held, so we
+                 * don't have to worry about leaking the handle here. */
+                if (objs[i]->SignalState == 1)
+                {
+                    CloseHandle(objs[i]->WaitListHead.Blink);
+                    objs[i]->WaitListHead.Blink = NULL;
+                }
+                break;
+            }
+        }
+    }
+    LeaveCriticalSection( &sync_cs );
+
+    return ret;
+}
+
+LONG WINAPI KeResetEvent( PRKEVENT event )
+{
+    if (impact_sync_diag(5)) FIXME("event %p\n", event);
+    HANDLE handle;
+    LONG ret = 0;
+
+    TRACE("event %p.\n", event);
+
+    if (event->Header.WaitListHead.Blink != INVALID_HANDLE_VALUE)
+    {
+        EnterCriticalSection( &sync_cs );
+        ret = InterlockedExchange( &event->Header.SignalState, FALSE );
+        if ((handle = event->Header.WaitListHead.Blink))
+            ResetEvent( handle );
+        LeaveCriticalSection( &sync_cs );
+    }
+    else
+    {
+        if (!ObOpenObjectByPointer( event, OBJ_KERNEL_HANDLE, NULL, EVENT_MODIFY_STATE, NULL, KernelMode, &handle ))
+        {
+            NtResetEvent( handle, &ret );
+            NtClose( handle );
+        }
+        event->Header.SignalState = FALSE;
+    }
+
+    return ret;
 }

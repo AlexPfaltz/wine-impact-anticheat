@@ -221,6 +221,16 @@ LONG WINAPI KeSetEvent( PRKEVENT event, KPRIORITY increment, BOOLEAN wait )
 void WINAPI KeClearEvent( PRKEVENT event )
 {
 }
+NTSTATUS WINAPI KeWaitForMultipleObjects(ULONG count, void *pobjs[],
+    WAIT_TYPE wait_type, KWAIT_REASON reason, KPROCESSOR_MODE mode,
+    BOOLEAN alertable, LARGE_INTEGER *timeout, KWAIT_BLOCK *wait_blocks)
+{
+    return STATUS_SUCCESS;
+}
+LONG WINAPI KeResetEvent( PRKEVENT event )
+{
+    return 0;
+}
 '''
 
 def make_tree(src, with_core=False):
