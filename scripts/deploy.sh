@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install a built ntoskrnl.exe into a Wine / Proton / Proton-GE / PortProton runtime.
-#   deploy.sh /path/to/ntoskrnl.exe /path/to/runtime-root [/path/to/ntdll.dll]
+#   deploy.sh /path/to/ntoskrnl.exe /path/to/runtime-root [/path/to/ntdll.so]
 #   (or WINE_DIR=/path/to/runtime-root)
 # The runtime MUST be the same Wine build the file was compiled from (wine-server protocol / ntdll ABI).
 set -euo pipefail
@@ -22,11 +22,13 @@ echo "size: $(stat -c%s "$TARGET" 2>/dev/null || stat -f%z "$TARGET") bytes;  re
 
 if [ -n "$NTDLL_SRC" ]; then
   [ -f "$NTDLL_SRC" ] || { echo "ntdll source not found: $NTDLL_SRC" >&2; exit 1; }
+  # the unixlib module (client-side server call/wait code) is a host ELF: x86_64-unix/ntdll.so
   NT=""
-  for c in lib/wine/x86_64-windows lib64/wine/x86_64-windows files/lib/wine/x86_64-windows files/lib64/wine/x86_64-windows; do
-    [ -f "$ROOT/$c/ntdll.dll" ] && { NT="$ROOT/$c/ntdll.dll"; break; }
+  for c in lib/wine/x86_64-unix lib64/wine/x86_64-unix files/lib/wine/x86_64-unix files/lib64/wine/x86_64-unix; do
+    [ -f "$ROOT/$c/ntdll.so" ] && { NT="$ROOT/$c/ntdll.so"; break; }
   done
-  [ -n "$NT" ] || { echo "no x86_64-windows/ntdll.dll found under $ROOT" >&2; exit 1; }
+  [ -n "$NT" ] || NT="$(find "$ROOT" -path '*x86_64-unix/ntdll.so' -print -quit)"
+  [ -n "$NT" ] || { echo "no x86_64-unix/ntdll.so found under $ROOT" >&2; exit 1; }
   NB="$NT.bak.$(date +%Y%m%d_%H%M%S)"
   cp -v "$NT" "$NB"; cp -v "$NTDLL_SRC" "$NT"
   grep -aq 'IMPACT_NTDLL_DIAG_V1' "$NT" && echo "OK: diag ntdll installed: $NT" || echo "WARN: diag marker not found in $NT"

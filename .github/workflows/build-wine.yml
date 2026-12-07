@@ -109,7 +109,7 @@ jobs:
           [ -s "$F" ] || { echo "::error::build output $F is missing or empty"; ls -la report | head -50; exit 1; }
           F2=""
           if [ "$MODE" = ntoskrnl ]; then
-            F2="report/ntdll.dll"
+            F2="report/ntdll.so"
             [ -s "$F2" ] || { echo "::error::build output $F2 is missing or empty"; ls -la report | head -50; exit 1; }
           fi
           FILES="$F"; [ -n "$F2" ] && FILES="$F"$'\n'"$F2"
@@ -152,7 +152,7 @@ jobs:
             - **Patches**: ${{ inputs.patches }}
           files: |
             report/ntoskrnl.exe
-            report/ntdll.dll
+            report/ntdll.so
           fail_on_unmatched_files: true
           prerelease: true
           make_latest: false
